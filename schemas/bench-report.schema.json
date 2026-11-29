@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/renanlido/TIAOpenness/schemas/bench-report.schema.json",
   "title": "TIA bench report",
-  "description": "Evidence of one end-to-end bench run (epic #142): an agent uses the MCP and the harness skills against TIA Portal V21 and the S7-1200 bench. The runner writes it to tests/bench/out/<UTC stamp>/report.json; the capability coverage check (#147) and the beta-to-stable release gate (#148) read it. It is bound to the exact build under test through build.installerSha256. verdict `incomplete` means the run stopped at a human gate (G1 trust dialog, G3 download, G4 online/upload) that was not approved in that run; only `pass` gates a promotion. Validated by scripts/bench-report.mjs, a zero-dependency validator for the subset of Draft 2020-12 used here.",
+  "description": "Evidence of one end-to-end bench run (epic #142): an agent uses the MCP and the harness skills against one TIA Portal version (V21 unless `tia` says otherwise) and the S7-1200 bench. The runner writes it to tests/bench/out/<UTC stamp>/report.json; the capability coverage check (#147) and the beta-to-stable release gate (#148) read it. It is bound to the exact build under test through build.installerSha256 and to the TIA version under test through `tia`. verdict `incomplete` means the run stopped at a human gate (G1 trust dialog, G3 download, G4 online/upload) that was not approved in that run; only `pass` gates a promotion. Validated by scripts/bench-report.mjs, a zero-dependency validator for the subset of Draft 2020-12 used here.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "build", "startedAt", "finishedAt", "agent", "scenarios", "toolsExercised", "skillsExercised", "verdict"],
@@ -54,6 +54,19 @@
       "description": "Every harness skill the run used (a directory under skills/).",
       "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" }
     },
+    "tia": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The TIA Portal version under test, as the serve reported it (GET /status, `version`). A report written before the runner knew versions has no block and is a V21 report. The release is the host's (21.0, 21.1, 20.0, ...) and the API version is the Openness API the layer ran on: a version is gated only by a run whose API major is its host's. A value the serve did not expose is null, and a report that cannot state its release cannot gate any version.",
+      "required": ["requested", "release", "tiaVersion", "apiVersion", "layerSha256"],
+      "properties": {
+        "requested": { "type": ["string", "null"], "enum": ["21", "21.1", "20", "19", "18", "17", "16", null], "description": "The version the run was asked for with --tia-version; null when the run took the serve's own choice." },
+        "release": { "type": ["string", "null"], "pattern": "^[0-9]+\\.[0-9]+$", "description": "The host release the serve runs: /status version.tiaRelease, or the host major followed by .0 for a serve that reports only version.tiaVersion." },
+        "tiaVersion": { "type": ["integer", "null"], "description": "The host major (/status version.tiaVersion)." },
+        "apiVersion": { "type": ["integer", "null"], "description": "The Openness API major the layer ran on (/status version.apiVersion)." },
+        "layerSha256": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the layer assembly the serve loaded (/status version.layerSha256); null when the serve does not expose it." }
+      }
+    },
     "verdict": { "enum": ["pass", "fail", "incomplete"] },
     "notes": { "type": "array", "items": { "type": "string" }, "description": "Runner remarks, for example why a run is incomplete." }
   },
@@ -90,7 +103,19 @@
         "skill": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
         "ok": { "type": "boolean" },
         "ms": { "type": "number", "minimum": 0 },
-        "error": { "type": "string" }
+        "error": { "type": "string" },
+        "expectedRefusal": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The call was refused with 409 feature_unsupported_in_version for an operation that scenario.json declares refused on the TIA version under test (an expected outcome, ok is true). The gate checks it against the scenario's declarations.",
+          "required": ["operation", "apiVersion"],
+          "properties": {
+            "operation": { "type": "string", "minLength": 1, "description": "details.operation of the refusal." },
+            "apiVersion": { "type": "integer", "description": "details.apiVersion: the API that refused." },
+            "tiaVersion": { "type": ["integer", "null"], "description": "details.tiaVersion: the host major." },
+            "minVersion": { "type": ["integer", "null"], "description": "details.minVersion: the first API major that has the operation, null when none is established." }
+          }
+        }
       }
     },
     "handoff": {
