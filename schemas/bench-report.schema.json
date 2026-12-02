@@ -83,6 +83,19 @@
         "ok": { "type": "boolean" },
         "steps": { "type": "array", "items": { "$ref": "#/$defs/step" } },
         "handoffs": { "type": "array", "items": { "$ref": "#/$defs/handoff" } },
+        "uncovered": {
+          "type": "array",
+          "description": "Tools this run left unexercised because the bench install of the TIA version under test lacks what they need, each with the reason scenario.json declares for that version. The gate checks every entry against the scenario's declarations.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tool", "reason"],
+            "properties": {
+              "tool": { "type": "string", "pattern": "^tia_[a-z0-9_]+$" },
+              "reason": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
         "verification": {
           "type": "object",
           "additionalProperties": false,
